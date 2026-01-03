@@ -1,0 +1,51 @@
+/* Theme styles */
+.dark-theme {
+  --bg-primary: #0d0f14;
+  --bg-secondary: #1a1d24;
+  --text-primary: #ffffff;
+  --text-secondary: #9ca3af;
+}
+
+.light-theme {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f3f4f6;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+}
+
+body {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Responsive movie poster container */
+.movie-poster-container {
+  height: 350px;
+}
+
+@media (min-width: 641px) {
+  .movie-poster-container {
+    height: 450px;
+  }
+}
+
+@media (min-width: 1025px) {
+  .movie-poster-container {
+    height: 500px;
+  }
+}
+
+/* Mobile optimizations */
+@media (max-width: 640px) {
+  /* Ensure touch targets are at least 44x44px */
+  button, a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  /* Better text readability on mobile */
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+

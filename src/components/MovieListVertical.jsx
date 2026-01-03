@@ -10,7 +10,7 @@ export const MovieListVertical = ({
   if (movies.length === 0) return null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2 sm:space-y-3">
       {movies.map((m) => (
         <MovieListItem
           key={m.imdbID}

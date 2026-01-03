@@ -2,6 +2,8 @@
 
 A modern, responsive movie database web application built with React, Vite, and Tailwind CSS. Search for movies, view detailed information, manage favorites, and discover new releases - all with a beautiful dark/light theme interface.
 
+**Repository**: [https://github.com/Kalkidan-2412/Movie-Database](https://github.com/Kalkidan-2412/Movie-Database)
+
 ![CineSearch](https://img.shields.io/badge/React-18.2.0-blue) ![Vite](https://img.shields.io/badge/Vite-5.0.0-purple) ![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38bdf8)
 
 ## ✨ Features

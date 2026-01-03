@@ -38,15 +38,15 @@ export const MovieCard = ({ movie, onClick, theme = "dark" }) => {
       </div>
       
       {/* Movie Info */}
-      <div className="p-4">
-        <h3 className={`font-semibold text-lg mb-1 line-clamp-2 ${textClass}`}>
+      <div className="p-2 sm:p-3 md:p-4">
+        <h3 className={`font-semibold text-sm sm:text-base md:text-lg mb-0.5 sm:mb-1 line-clamp-2 ${textClass}`}>
           {movie.Title || movie.title}
         </h3>
-        <p className={`text-sm ${textSecondaryClass}`}>
+        <p className={`text-xs sm:text-sm ${textSecondaryClass}`}>
           📅 {movie.Year || movie.year}
         </p>
         {movie.Type && (
-          <p className={`text-xs ${textSecondaryClass} mt-1 capitalize`}>
+          <p className={`text-xs ${textSecondaryClass} mt-0.5 sm:mt-1 capitalize`}>
             {movie.Type}
           </p>
         )}

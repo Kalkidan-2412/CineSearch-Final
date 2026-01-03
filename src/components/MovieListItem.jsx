@@ -39,7 +39,10 @@ export const MovieListItem = ({
           />
         ) : (
           <PlaceholderImage 
-            title={movie.Title || movie.title || "Movie"} 
+            title={movie.Title || movie.title || "Movie"}
+            year={movie.Year || movie.year}
+            genre={movie.Genre}
+            rating={movie.imdbRating}
             className="w-full h-full"
           />
         )}
@@ -71,6 +74,7 @@ export const MovieListItem = ({
         <button
           onClick={(e) => {
             e.stopPropagation();
+            e.preventDefault();
             if (onFavoriteClick) {
               onFavoriteClick(movie, e);
             }
@@ -80,6 +84,7 @@ export const MovieListItem = ({
           }`}
           aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
           title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          type="button"
         >
           {isFavorite ? "❤️" : "♡"}
         </button>

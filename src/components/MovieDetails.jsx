@@ -50,6 +50,9 @@ export const MovieDetails = ({
             ) : (
               <PlaceholderImage 
                 title={movie.Title}
+                year={movie.Year}
+                genre={movie.Genre}
+                rating={movie.imdbRating}
                 className="w-full h-full"
               />
             )}

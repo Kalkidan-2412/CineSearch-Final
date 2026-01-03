@@ -76,6 +76,72 @@ The production build will be in the `dist` directory.
 npm run preview
 ```
 
+## 🚀 Deployment to Vercel
+
+This project is ready to deploy to Vercel! Follow these steps:
+
+### Option 1: Deploy via Vercel CLI
+
+1. **Install Vercel CLI** (if not already installed)
+   ```bash
+   npm i -g vercel
+   ```
+
+2. **Deploy**
+   ```bash
+   vercel
+   ```
+
+3. **Follow the prompts** to link your project and deploy
+
+### Option 2: Deploy via GitHub
+
+1. **Push your code to GitHub**
+   ```bash
+   git add .
+   git commit -m "Ready for deployment"
+   git push origin main
+   ```
+
+2. **Import to Vercel**
+   - Go to [vercel.com](https://vercel.com)
+   - Click "New Project"
+   - Import your GitHub repository
+   - Vercel will automatically detect Vite and configure the build settings
+   - Click "Deploy"
+
+### Vercel Configuration
+
+The project includes a `vercel.json` file with the following configuration:
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **Framework**: Vite
+- **SPA Routing**: Configured for React Router (all routes redirect to index.html)
+
+### Environment Variables (Optional)
+
+If you want to use environment variables for the API key:
+
+1. Create a `.env` file (for local development):
+   ```
+   VITE_OMDB_API_KEY=your_api_key_here
+   ```
+
+2. Update `src/services/movieService.js` to use:
+   ```javascript
+   const API_KEY = import.meta.env.VITE_OMDB_API_KEY || "ef4282b3";
+   ```
+
+3. In Vercel Dashboard:
+   - Go to Project Settings → Environment Variables
+   - Add `VITE_OMDB_API_KEY` with your API key value
+
+### Post-Deployment
+
+After deployment, your app will be live at `https://your-project.vercel.app`
+
+**Note**: The current API key in the code is a demo key. For production, consider using your own OMDB API key.
+
 ## 📁 Project Structure
 
 ```

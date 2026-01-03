@@ -55,28 +55,59 @@ export const Home = ({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingNewReleases, setLoadingNewReleases] = useState(false);
+  const [loadingMoreReleases, setLoadingMoreReleases] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [hasMoreReleases, setHasMoreReleases] = useState(false);
   const searchTimeoutRef = useRef(null);
 
   const bgClass = theme === "light" ? "bg-white" : "bg-[#0d0f14]";
   const textClass = theme === "light" ? "text-gray-900" : "text-white";
   const textSecondaryClass = theme === "light" ? "text-gray-600" : "text-gray-400";
 
+  // Store all fetched releases for infinite scroll
+  const [allFetchedReleases, setAllFetchedReleases] = useState([]);
+  const [releasesYearIndex, setReleasesYearIndex] = useState(0);
+
   // Fetch new releases on mount (2025, 2024, 2023, 2022 backwards)
   useEffect(() => {
-    const fetchNewReleases = async () => {
-      setLoadingNewReleases(true);
+    const fetchNewReleases = async (isLoadMore = false) => {
+      if (isLoadMore) {
+        setLoadingMoreReleases(true);
+      } else {
+        setLoadingNewReleases(true);
+      }
       setNetworkError("");
       const today = new Date();
       const currentYear = today.getFullYear();
-      const currentMonth = today.getMonth() + 1; // 1-12
-      const currentDay = today.getDate();
       
       try {
-        const yearsToFetch = [currentYear, currentYear - 1, currentYear - 2, currentYear - 3]; // 2024, 2023, 2022, 2021 (removed future year)
+        // Determine which years to fetch
+        let yearsToFetch = [];
+        let startYear = currentYear;
+        let yearIndex = 0;
         
-        // Fetch movies from multiple recent years
+        if (isLoadMore && releasesYearIndex > 0) {
+          // Continue from where we left off
+          startYear = currentYear - releasesYearIndex;
+          yearIndex = releasesYearIndex;
+        }
+        
+        // Fetch movies from the next year in sequence
+        const targetYear = startYear - yearIndex;
+        if (targetYear >= 1900) { // Don't go too far back
+          yearsToFetch = [targetYear];
+        } else {
+          setHasMoreReleases(false);
+          if (isLoadMore) {
+            setLoadingMoreReleases(false);
+          } else {
+            setLoadingNewReleases(false);
+          }
+          return;
+        }
+        
+        // Fetch movies from the year
         const yearPromises = yearsToFetch.map(year => movieService.getMoviesByYear(year));
         const yearResults = await Promise.allSettled(yearPromises);
         
@@ -97,52 +128,85 @@ export const Home = ({
           return movieYear <= currentYear; // Only include movies from current year or earlier
         });
         
-        // Fetch full details for a limited number to get exact release dates and sort properly
-        const moviesWithDetails = [];
-        const moviesToCheck = currentYearMovies.slice(0, 25); // Limit API calls
+        // For initial load, fetch full details for a limited number
+        // For load more, use basic info to avoid too many API calls
+        let moviesWithDetails = [];
         
-        // Process in batches to avoid overwhelming the API
-        for (let i = 0; i < moviesToCheck.length; i += 5) {
-          const batch = moviesToCheck.slice(i, i + 5);
-          const batchPromises = batch.map(async (movie) => {
-            try {
-              const details = await movieService.getMovieDetails(movie.imdbID);
-              if (details.Response === "True") {
-                // Check if movie has been released
-                if (details.Released && details.Released !== "N/A") {
-                  const releaseDate = new Date(details.Released);
-                  if (releaseDate <= today && !isNaN(releaseDate.getTime())) {
-                    return details;
-                  }
-                } else {
-                  // No release date, but year is valid, use it
-                  const movieYear = parseInt(details.Year || movie.Year);
-                  if (movieYear <= currentYear) {
-                    return details;
+        if (!isLoadMore) {
+          // Initial load: fetch details for first batch
+          const moviesToCheck = currentYearMovies.slice(0, 20);
+          
+          // Process in batches to avoid overwhelming the API
+          for (let i = 0; i < moviesToCheck.length; i += 5) {
+            const batch = moviesToCheck.slice(i, i + 5);
+            const batchPromises = batch.map(async (movie) => {
+              try {
+                const details = await movieService.getMovieDetails(movie.imdbID);
+                if (details.Response === "True") {
+                  // Check if movie has been released
+                  if (details.Released && details.Released !== "N/A") {
+                    const releaseDate = new Date(details.Released);
+                    if (releaseDate <= today && !isNaN(releaseDate.getTime())) {
+                      return details;
+                    }
+                  } else {
+                    // No release date, but year is valid, use it
+                    const movieYear = parseInt(details.Year || movie.Year);
+                    if (movieYear <= currentYear) {
+                      return details;
+                    }
                   }
                 }
+                return null;
+              } catch (err) {
+                // If we can't get details, use the basic movie info if year is valid
+                const movieYear = parseInt(movie.Year);
+                if (movieYear <= currentYear) {
+                  return movie;
+                }
+                return null;
               }
-              return null;
-            } catch (err) {
-              // If we can't get details, use the basic movie info if year is valid
-              const movieYear = parseInt(movie.Year);
-              if (movieYear <= currentYear) {
+            });
+            
+            const batchResults = await Promise.all(batchPromises);
+            moviesWithDetails.push(...batchResults.filter(m => m !== null));
+          }
+          
+          // Add remaining movies that we didn't check (they passed year filter)
+          const checkedIds = new Set(moviesWithDetails.map(m => m.imdbID));
+          const remainingMovies = currentYearMovies
+            .slice(20)
+            .filter(m => !checkedIds.has(m.imdbID));
+          moviesWithDetails.push(...remainingMovies);
+        } else {
+          // Load more: use basic movie info, fetch details for a few
+          const moviesToCheck = currentYearMovies.slice(0, 10);
+          
+          for (let i = 0; i < moviesToCheck.length; i += 5) {
+            const batch = moviesToCheck.slice(i, i + 5);
+            const batchPromises = batch.map(async (movie) => {
+              try {
+                const details = await movieService.getMovieDetails(movie.imdbID);
+                if (details.Response === "True") {
+                  return details;
+                }
+                return movie;
+              } catch (err) {
                 return movie;
               }
-              return null;
-            }
-          });
+            });
+            
+            const batchResults = await Promise.all(batchPromises);
+            moviesWithDetails.push(...batchResults.filter(m => m !== null));
+          }
           
-          const batchResults = await Promise.all(batchPromises);
-          moviesWithDetails.push(...batchResults.filter(m => m !== null));
+          // Add remaining without details
+          const checkedIds = new Set(moviesWithDetails.map(m => m.imdbID));
+          const remainingMovies = currentYearMovies
+            .slice(10)
+            .filter(m => !checkedIds.has(m.imdbID));
+          moviesWithDetails.push(...remainingMovies);
         }
-        
-        // Add remaining movies that we didn't check (they passed year filter)
-        const checkedIds = new Set(moviesWithDetails.map(m => m.imdbID));
-        const remainingMovies = currentYearMovies
-          .slice(25)
-          .filter(m => !checkedIds.has(m.imdbID));
-        moviesWithDetails.push(...remainingMovies);
         
         // Remove duplicates
         const uniqueReleases = moviesWithDetails.filter((movie, index, self) =>
@@ -168,9 +232,29 @@ export const Home = ({
           }
         });
         
-        setNewReleases(sortedReleases.slice(0, 20));
+        if (isLoadMore) {
+          // Add to existing releases
+          const existingIds = new Set(allFetchedReleases.map(m => m.imdbID));
+          const newMovies = sortedReleases.filter(m => !existingIds.has(m.imdbID));
+          setAllFetchedReleases(prev => [...prev, ...newMovies]);
+          setNewReleases(prev => [...prev, ...newMovies]);
+          setReleasesYearIndex(prev => prev + 1);
+        } else {
+          // Initial load
+          setAllFetchedReleases(sortedReleases);
+          setNewReleases(sortedReleases.slice(0, 20));
+          setReleasesYearIndex(1); // Start from next year on load more
+          setHasMoreReleases(true);
+        }
         
-        if (hasNetworkError && sortedReleases.length === 0) {
+        // Check if we should continue loading more
+        if (targetYear - 1 >= 1900 && sortedReleases.length > 0) {
+          setHasMoreReleases(true);
+        } else {
+          setHasMoreReleases(false);
+        }
+        
+        if (hasNetworkError && sortedReleases.length === 0 && !isLoadMore) {
           setNetworkError("Network error: Unable to load some movies. Please check your internet connection.");
         }
       } catch (err) {
@@ -180,14 +264,137 @@ export const Home = ({
         } else {
           setNetworkError(`An error occurred while loading movies: ${err.message || "Please try again later."}`);
         }
-        setNewReleases([]);
+        if (!isLoadMore) {
+          setNewReleases([]);
+        }
       } finally {
-        setLoadingNewReleases(false);
+        if (isLoadMore) {
+          setLoadingMoreReleases(false);
+        } else {
+          setLoadingNewReleases(false);
+        }
       }
     };
 
-    fetchNewReleases();
+    fetchNewReleases(false);
   }, []);
+
+  const loadMoreReleases = useCallback(() => {
+    if (!loadingMoreReleases && hasMoreReleases && !query.trim()) {
+      const fetchNewReleases = async () => {
+        setLoadingMoreReleases(true);
+        setNetworkError("");
+        const today = new Date();
+        const currentYear = today.getFullYear();
+        
+        try {
+          // Continue from where we left off
+          const targetYear = currentYear - releasesYearIndex;
+          if (targetYear < 1900) {
+            setHasMoreReleases(false);
+            setLoadingMoreReleases(false);
+            return;
+          }
+          
+          // Fetch movies from the next year
+          const data = await movieService.getMoviesByYear(targetYear);
+          
+          if (data.Response === "True" && data.Search) {
+            const currentYearMovies = data.Search.filter(movie => {
+              const movieYear = parseInt(movie.Year);
+              return movieYear <= currentYear;
+            });
+            
+            // Fetch details for a few movies
+            const moviesToCheck = currentYearMovies.slice(0, 10);
+            const moviesWithDetails = [];
+            
+            for (let i = 0; i < moviesToCheck.length; i += 5) {
+              const batch = moviesToCheck.slice(i, i + 5);
+              const batchPromises = batch.map(async (movie) => {
+                try {
+                  const details = await movieService.getMovieDetails(movie.imdbID);
+                  if (details.Response === "True") {
+                    return details;
+                  }
+                  return movie;
+                } catch (err) {
+                  return movie;
+                }
+              });
+              
+              const batchResults = await Promise.all(batchPromises);
+              moviesWithDetails.push(...batchResults.filter(m => m !== null));
+            }
+            
+            // Add remaining without details
+            const checkedIds = new Set(moviesWithDetails.map(m => m.imdbID));
+            const remainingMovies = currentYearMovies
+              .slice(10)
+              .filter(m => !checkedIds.has(m.imdbID));
+            moviesWithDetails.push(...remainingMovies);
+            
+            // Remove duplicates
+            const uniqueReleases = moviesWithDetails.filter((movie, index, self) =>
+              index === self.findIndex((m) => m.imdbID === movie.imdbID)
+            );
+            
+            // Sort by year (newest first)
+            const sortedReleases = uniqueReleases.sort((a, b) => {
+              const yearA = parseInt(a.Year) || 0;
+              const yearB = parseInt(b.Year) || 0;
+              return yearB - yearA;
+            });
+            
+            // Add to existing releases
+            const existingIds = new Set(allFetchedReleases.map(m => m.imdbID));
+            const newMovies = sortedReleases.filter(m => !existingIds.has(m.imdbID));
+            
+            if (newMovies.length > 0) {
+              setAllFetchedReleases(prev => [...prev, ...newMovies]);
+              setNewReleases(prev => [...prev, ...newMovies]);
+              setReleasesYearIndex(prev => prev + 1);
+              
+              // Check if we should continue
+              if (targetYear - 1 >= 1900) {
+                setHasMoreReleases(true);
+              } else {
+                setHasMoreReleases(false);
+              }
+            } else {
+              // No new movies, try next year
+              setReleasesYearIndex(prev => prev + 1);
+              if (targetYear - 1 >= 1900) {
+                setHasMoreReleases(true);
+              } else {
+                setHasMoreReleases(false);
+              }
+            }
+          } else {
+            // No results for this year, try next
+            setReleasesYearIndex(prev => prev + 1);
+            if (targetYear - 1 >= 1900) {
+              setHasMoreReleases(true);
+            } else {
+              setHasMoreReleases(false);
+            }
+          }
+        } catch (err) {
+          console.error("Error loading more releases:", err);
+          setReleasesYearIndex(prev => prev + 1);
+          if (currentYear - releasesYearIndex - 1 >= 1900) {
+            setHasMoreReleases(true);
+          } else {
+            setHasMoreReleases(false);
+          }
+        } finally {
+          setLoadingMoreReleases(false);
+        }
+      };
+      
+      fetchNewReleases();
+    }
+  }, [loadingMoreReleases, hasMoreReleases, query, releasesYearIndex, allFetchedReleases]);
 
   const performSearch = useCallback(async (searchQuery, page = 1, isNewSearch = false) => {
     if (!searchQuery.trim()) {
@@ -313,7 +520,7 @@ export const Home = ({
     };
   }, [query, performSearch]);
 
-  // Infinite scroll handler
+  // Infinite scroll handler for search results
   useEffect(() => {
     const handleScroll = () => {
       if (loadingMore || !hasMore || !query.trim()) return;
@@ -331,6 +538,25 @@ export const Home = ({
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, [loadingMore, hasMore, query, loadMoreMovies]);
+
+  // Infinite scroll handler for new releases
+  useEffect(() => {
+    const handleScroll = () => {
+      if (loadingMoreReleases || !hasMoreReleases || query.trim()) return;
+
+      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+      const scrollHeight = document.documentElement.scrollHeight;
+      const clientHeight = document.documentElement.clientHeight;
+
+      // Load more when user is 200px from bottom
+      if (scrollTop + clientHeight >= scrollHeight - 200) {
+        loadMoreReleases();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [loadingMoreReleases, hasMoreReleases, query, loadMoreReleases]);
 
   const searchMovies = () => {
     performSearch(query, 1, true);
@@ -411,19 +637,27 @@ export const Home = ({
         {/* New Releases Section */}
         {!loading && movies.length === 0 && (
           <div className="mb-6 sm:mb-8">
-            <h2 className={`text-xl sm:text-2xl font-bold mb-3 sm:mb-4 px-2 sm:px-0 ${textClass}`}>Recent Movies (2025 - {new Date().getFullYear() - 3})</h2>
+            <h2 className={`text-xl sm:text-2xl font-bold mb-3 sm:mb-4 px-2 sm:px-0 ${textClass}`}>Recent Movies ({new Date().getFullYear()} - {new Date().getFullYear() - releasesYearIndex})</h2>
             {loadingNewReleases ? (
               <div className="flex justify-center py-8">
                 <div className={`animate-spin rounded-full h-8 w-8 border-b-2 ${theme === "light" ? "border-gray-900" : "border-white"}`}></div>
               </div>
             ) : newReleases.length > 0 ? (
-              <MovieListVertical 
-                movies={newReleases} 
-                onMovieClick={onMovieClick}
-                onFavoriteClick={handleFavoriteClick}
-                isFavorite={isFavorite}
-                theme={theme}
-              />
+              <>
+                <MovieListVertical 
+                  movies={newReleases} 
+                  onMovieClick={onMovieClick}
+                  onFavoriteClick={handleFavoriteClick}
+                  isFavorite={isFavorite}
+                  theme={theme}
+                />
+                {/* Loading More Indicator */}
+                {loadingMoreReleases && (
+                  <div className="flex justify-center py-4">
+                    <div className={`animate-spin rounded-full h-8 w-8 border-b-2 ${theme === "light" ? "border-gray-900" : "border-white"}`}></div>
+                  </div>
+                )}
+              </>
             ) : (
               <p className={textSecondaryClass}>No new releases available.</p>
             )}
@@ -440,6 +674,8 @@ export const Home = ({
                   key={m.imdbID}
                   movie={m}
                   onClick={() => onMovieClick(m.imdbID)}
+                  onFavoriteClick={handleFavoriteClick}
+                  isFavorite={isFavorite}
                   theme={theme}
                 />
               ))}
